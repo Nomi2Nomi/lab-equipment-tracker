@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# СРО №15. Сверяет рабочую базу с восстановленной по контрольным суммам.
+# Сверяет рабочую базу с восстановленной по контрольным суммам.
 set -uo pipefail
 export PATH=/usr/local/bin:$PATH
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

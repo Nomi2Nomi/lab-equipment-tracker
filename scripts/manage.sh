@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# СРО №15. Управление инфраструктурой одной командой.
+# Управление инфраструктурой одной командой.
 #   ./scripts/manage.sh up | down | ps | logs | stats | restart | test | fail-demo
 set -uo pipefail
 export PATH=/usr/local/bin:$PATH

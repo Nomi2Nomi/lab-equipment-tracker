@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# СРО №15. Резервное копирование базы данных.
+# Резервное копирование базы данных.
 #   ./scripts/backup.sh
 set -uo pipefail
 export PATH=/usr/local/bin:$PATH
