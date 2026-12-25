@@ -1,97 +1,89 @@
-# Информационная система учёта лабораторного оборудования
+# Lab Equipment Tracker
 
-СРО №15, вариант 23. Выполнила: Таипова Лейли Алчиновна.
+[![CI/CD](https://github.com/Nomi2Nomi/lab-equipment-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Nomi2Nomi/lab-equipment-tracker/actions/workflows/ci.yml)
 
-Система ведёт учёт лабораторного оборудования, ответственных лиц и истории
-использования: кто, когда и какой прибор взял и когда вернул.
+A REST API and web page for tracking laboratory equipment: who took which item, when, and when it was returned. Academic DevOps project, covering the path from code and tests to deployment, backups and monitoring.
 
-## Быстрый запуск
+![Web interface](docs/figures/app_interface.png)
+
+The interface, code comments and script output are in Russian.
+
+## Tech stack
+
+Python 3.12, FastAPI, PostgreSQL 16, Docker Compose, pytest, ruff, GitHub Actions, Bash
+
+## Quick start
+
+You need Docker with Docker Compose.
 
 ```bash
-cp .env.example .env     # и задать свой пароль в DB_PASSWORD
+cp .env.example .env     # then set your own DB_PASSWORD
 ./scripts/manage.sh up
 ```
 
-Интерфейс: http://localhost:8090
-Документация API: http://localhost:8090/docs
+- Web page: http://localhost:8090
+- API documentation: http://localhost:8090/docs
 
-## Состав системы
+## Architecture
 
-| Служба | Образ | Назначение | Порт |
+| Service | Image | Purpose | Port |
 |---|---|---|---|
-| `app` | собирается из `Dockerfile` | FastAPI, правила учёта | 8090 → 8000 |
-| `db` | `postgres:16-alpine` | хранение данных | только внутри сети |
+| `app` | built from `Dockerfile` | FastAPI application, runs as a non-root user | 8090 → 8000 |
+| `db` | `postgres:16-alpine` | data storage | internal network only |
 
-Данные базы лежат в именованном томе `pgdata` и переживают удаление контейнеров.
-Порт базы наружу не публикуется: обратиться к ней можно только из сети `lab-net`.
+Data is kept in the `pgdata` volume, so it survives container removal. The HTTP layer (`app/main.py`) is separate from the business rules (`app/service.py`), so the rules can be tested without starting a server.
 
-## Структура репозитория
+## Business rules
 
+1. An inventory number is unique.
+2. Only equipment with the "available" status can be issued.
+3. Equipment that is written off or under maintenance cannot be issued.
+4. An item cannot be issued twice, or returned if it was not issued.
+5. Issuing sets the status to "in use"; returning sets it back to "available".
+6. An item has at most one open usage record.
+
+## Testing and CI/CD
+
+The 20 tests in `tests/test_accounting.py` check these rules against a real PostgreSQL database.
+
+Every push to `main` and every pull request runs three stages, each only if the previous one passed:
+
+1. **lint**: code style check with ruff
+2. **test**: pytest with a PostgreSQL service container
+3. **build**: Docker image build, non-root check, full system start, API smoke test, backup and restore check
+
+To run the tests locally:
+
+```bash
+./scripts/manage.sh build-test-image
+./scripts/manage.sh test
 ```
-app/          приложение
-  main.py       веб-слой: приём запросов и ответы
-  service.py    правила учёта (вся бизнес-логика)
-  db.py         подключение к базе с повторами
-  schema.sql    таблицы equipment, persons, usage_history
-  seed.sql      демонстрационные данные
-tests/        автотесты правил учёта (20 тестов)
-scripts/      автоматизация инфраструктуры
-docs/         протокол выполнения и схема архитектуры
-.github/workflows/ci.yml   конвейер CI/CD
-```
 
-## Скрипты
+## API
 
-| Команда | Что делает |
-|---|---|
-| `./scripts/manage.sh up` | собрать и запустить систему, дождаться ответа |
-| `./scripts/manage.sh down` | остановить (том с данными сохраняется) |
-| `./scripts/manage.sh ps` / `logs` / `stats` | состояние, журналы, ресурсы |
-| `./scripts/manage.sh test` | прогнать автотесты в контейнере |
-| `./scripts/manage.sh fail-demo` | смоделировать отказ базы и восстановление |
-| `./scripts/backup.sh` | резервная копия с ротацией 30 дней |
-| `./scripts/restore.sh` | восстановление в отдельную базу |
-| `./scripts/verify_restore.sh` | сверка копии с рабочей базой по MD5 |
-| `./scripts/monitor.sh` | отчёт о состоянии и разбор журналов |
-| `./scripts/security_check.sh` | базовая проверка безопасности |
-
-## Правила учёта
-
-1. Инвентарный номер уникален.
-2. Выдать можно только оборудование со статусом «доступно».
-3. Списанное и находящееся в ремонте выдать нельзя.
-4. Нельзя выдать то, что уже выдано, и вернуть то, что не выдавалось.
-5. Выдача переводит статус в «выдано», возврат — обратно в «доступно».
-6. У единицы оборудования не больше одной открытой записи выдачи.
-
-Каждое правило закрыто автотестом в `tests/test_accounting.py`.
-
-## Основные адреса API
-
-| Метод | Адрес | Назначение |
+| Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | живость приложения |
-| GET | `/api/db-health` | доступность базы |
-| GET | `/api/stats` | сводка по статусам |
-| GET/POST | `/api/equipment` | список / постановка на учёт |
-| PUT | `/api/equipment/{id}/status` | смена статуса |
-| POST | `/api/equipment/{id}/issue` | выдача |
-| POST | `/api/equipment/{id}/return` | возврат |
-| GET | `/api/history` | история использования |
-| GET/POST | `/api/persons` | ответственные лица |
+| GET | `/api/health` | application health |
+| GET | `/api/db-health` | database availability |
+| GET | `/api/stats` | totals by status |
+| GET, POST | `/api/equipment` | list or add equipment |
+| GET | `/api/equipment/{id}` | one item |
+| PUT | `/api/equipment/{id}/status` | change status |
+| POST | `/api/equipment/{id}/issue` | issue an item |
+| POST | `/api/equipment/{id}/return` | return an item |
+| GET | `/api/history` | usage history |
+| GET, POST | `/api/persons` | list or add responsible people |
 
-## Конвейер CI/CD
+## Operations scripts
 
-При каждом `push` в `main` выполняются три этапа, каждый следующий — только
-если предыдущий прошёл:
+| Command | What it does |
+|---|---|
+| `./scripts/manage.sh up`, `down`, `logs`, `stats` | manage the system |
+| `./scripts/manage.sh fail-demo` | simulate a database failure and recovery |
+| `./scripts/backup.sh` | create a backup, with 30-day rotation |
+| `./scripts/restore.sh` | restore into a separate database |
+| `./scripts/verify_restore.sh` | compare the restored data by MD5 |
+| `./scripts/monitor.sh` | report on containers, resources and logs |
+| `./scripts/security_check.sh` | run basic security checks |
 
-1. **lint** — проверка стиля кода (ruff);
-2. **test** — 20 автотестов против настоящего PostgreSQL в сервис-контейнере;
-3. **build** — сборка образа, проверка, что процесс работает не от root,
-   запуск всей системы, дымовой тест API, проверка резервного копирования
-   и восстановления.
-
-## Секреты
-
-Пароль базы хранится в файле `.env`, который исключён из репозитория.
-В репозитории лежит только `.env.example` с заглушкой.
+The full project report (in Russian) is in [`docs/`](docs/).
