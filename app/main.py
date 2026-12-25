@@ -197,8 +197,7 @@ def index():
  code{{background:#eef2f6;padding:1px 5px;border-radius:4px}}
 </style></head><body>
 <header><h1>Информационная система учёта лабораторного оборудования</h1>
-<p>СРО №15, вариант 23 &middot; оборудование, ответственные лица
- и история использования</p></header>
+<p>Оборудование, ответственные лица и история использования</p></header>
 <main>
  <div class="kpis">
   <div class="kpi"><b>{s['total']}</b><span>единиц на учёте</span></div>
